@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: orders
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck: &pg-health
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 30
+
+  seed: # runs once: creates the tables and sample data, then stops
+    build: .
+    command: ["python", "-m", "app.seed"]
+    environment: &app-env
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/orders
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: .
+    environment: *app-env
+    ports:
+      - "127.0.0.1:8000:8000" # only reachable from this computer, because there is no real login
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  worker:
+    build: .
+    command: ["python", "-m", "app.worker"]
+    environment: *app-env
+    stop_grace_period: 40s # longer than SEND_TIMEOUT, so the worker can finish its current sends
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+
+  db-test: # only started by `make test`
+    image: postgres:16
+    profiles: ["test"]
+    environment:
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: orders_test
+    ports:
+      - "127.0.0.1:55432:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck: *pg-health
+
+volumes:
+  db-data:
