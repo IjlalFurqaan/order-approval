@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -5,9 +6,11 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth import CurrentUser
+from app.auth import CurrentUser, Planner
+from app.config import BUSINESS_TIMEZONE
 from app.db import get_session
-from app.models import OrderProposal, Status
+from app.delivery_dates import next_open_day
+from app.models import OrderProposal, Status, VendorCalendar
 from app.pagination import InvalidCursor, SortField, SortOrder, encode_cursor, paginate
 from app.schemas import PgText, ProposalOut, ProposalPage
 
@@ -60,3 +63,58 @@ async def get_proposal(proposal_id: UUID, session: Session, _: CurrentUser) -> P
     if proposal is None:
         raise HTTPException(404, "Proposal not found")
     return ProposalOut.model_validate(proposal)
+
+
+@app.post("/proposals/{proposal_id}/approve")
+async def approve_proposal(proposal_id: UUID, session: Session, user: Planner) -> ProposalOut:
+    """Approve a proposal. The worker looks for `approved` orders and sends them to the ERP."""
+    proposal = await _lock_proposal(session, proposal_id, expected=Status.PENDING)
+    await _check_delivery_date(session, proposal)
+
+    now = datetime.now(UTC)
+    proposal.status = Status.APPROVED
+    proposal.approved_by = user.id
+    proposal.approved_at = now
+    proposal.next_attempt_at = now
+    await session.commit()
+    return ProposalOut.model_validate(proposal)
+
+
+async def _lock_proposal(
+    session: AsyncSession, proposal_id: UUID, expected: Status
+) -> OrderProposal:
+    """Load a proposal and lock it, so that requests for the same proposal take turns."""
+    proposal = await session.get(OrderProposal, proposal_id, with_for_update=True)
+    if proposal is None:
+        raise HTTPException(404, "Proposal not found")
+    if proposal.status != expected:
+        raise HTTPException(
+            409,
+            {
+                "code": "wrong_status",
+                "message": f"Proposal is {proposal.status}, expected {expected}",
+                "status": proposal.status,
+                "approved_by": proposal.approved_by,
+            },
+        )
+    return proposal
+
+
+async def _check_delivery_date(session: AsyncSession, proposal: OrderProposal) -> None:
+    earliest = max(proposal.delivery_date, datetime.now(BUSINESS_TIMEZONE).date())
+    rows = await session.scalars(
+        select(VendorCalendar).where(
+            VendorCalendar.vendor_id == proposal.vendor_id,
+            VendorCalendar.calendar_date >= earliest,
+        )
+    )
+    suggestion = next_open_day({row.calendar_date: row.is_open for row in rows}, earliest)
+    if suggestion != proposal.delivery_date:
+        raise HTTPException(
+            409,
+            {
+                "code": "delivery_date_not_possible",
+                "message": f"{proposal.vendor_id} cannot deliver on {proposal.delivery_date}",
+                "next_open_day": suggestion.isoformat() if suggestion else None,
+            },
+        )

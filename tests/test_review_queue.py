@@ -69,6 +69,21 @@ async def test_paging_returns_every_row_once_in_order(
     assert keys == sorted(keys, reverse=order == "desc")
 
 
+async def test_approving_while_paging_does_not_skip_rows(
+    client: AsyncClient, make_proposal: MakeProposal
+) -> None:
+    for n in range(6):
+        await make_proposal(quantity=n + 1)
+    params = {"status": "pending", "sort": "quantity", "limit": 3}
+
+    first = (await client.get("/proposals", params=params)).json()
+    for item in first["items"]:
+        assert (await client.post(f"/proposals/{item['id']}/approve")).status_code == 200
+    second = await client.get("/proposals", params=params | {"cursor": first["next_cursor"]})
+
+    assert [item["quantity"] for item in second.json()["items"]] == [4, 5, 6]
+
+
 async def test_bad_cursors_are_rejected(client: AsyncClient, make_proposal: MakeProposal) -> None:
     for n in range(2):
         await make_proposal(quantity=n + 1)
