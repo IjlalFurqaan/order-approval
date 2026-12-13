@@ -1,8 +1,8 @@
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
 
 from app.models import Status
 
@@ -34,3 +34,22 @@ class ProposalPage(BaseModel):
     items: list[ProposalOut]
     total: int  # number of matching rows on all pages
     next_cursor: str | None
+
+
+class DeliveryResolution(BaseModel):
+    """What a planner found when they checked the ERP for an order."""
+
+    # Refuse unknown fields. Otherwise a misspelled `erp_reference` could send the order twice.
+    model_config = ConfigDict(extra="forbid")
+
+    found_in_erp: bool
+    erp_reference: (
+        Annotated[PgText, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+        | None
+    ) = None
+
+    @model_validator(mode="after")
+    def reference_matches_finding(self) -> Self:
+        if self.found_in_erp != (self.erp_reference is not None):
+            raise ValueError("erp_reference is required if, and only if, found_in_erp is true")
+        return self

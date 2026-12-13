@@ -12,7 +12,7 @@ from app.db import get_session
 from app.delivery_dates import next_open_day
 from app.models import OrderProposal, Status, VendorCalendar
 from app.pagination import InvalidCursor, SortField, SortOrder, encode_cursor, paginate
-from app.schemas import PgText, ProposalOut, ProposalPage
+from app.schemas import DeliveryResolution, PgText, ProposalOut, ProposalPage
 
 app = FastAPI(title="Order approval")
 
@@ -76,6 +76,31 @@ async def approve_proposal(proposal_id: UUID, session: Session, user: Planner) -
     proposal.approved_by = user.id
     proposal.approved_at = now
     proposal.next_attempt_at = now
+    await session.commit()
+    return ProposalOut.model_validate(proposal)
+
+
+@app.post("/proposals/{proposal_id}/resolve-delivery")
+async def resolve_delivery(
+    proposal_id: UUID, resolution: DeliveryResolution, session: Session, user: Planner
+) -> ProposalOut:
+    """Record what a planner found in the ERP for a `delivery_unknown` order.
+
+    Found: the order becomes `sent`. Not found: the worker sends it again. This is safe only
+    because a person has checked that the first attempt did not arrive.
+    """
+    proposal = await _lock_proposal(session, proposal_id, expected=Status.DELIVERY_UNKNOWN)
+
+    now = datetime.now(UTC)
+    if resolution.found_in_erp:
+        proposal.status = Status.SENT
+        proposal.erp_reference = resolution.erp_reference
+        proposal.last_error = None
+    else:
+        proposal.status = Status.APPROVED
+        proposal.next_attempt_at = now
+    proposal.resolved_by = user.id
+    proposal.resolved_at = now
     await session.commit()
     return ProposalOut.model_validate(proposal)
 
