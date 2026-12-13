@@ -25,7 +25,7 @@ unavailable or timeout), so you can see every status.
 
 ### Try it
 
-Open a second terminal. These commands act as a planner called `anna`.
+Open a second terminal (bash or zsh). These commands act as a planner called `anna`.
 
 List the five largest pending orders of one vendor:
 
@@ -66,7 +66,7 @@ orders have a delivery date on which the vendor is closed.
 
 ### Stop or start over
 
-`docker compose down` stops everything and keeps the data. `docker compose down -v` also deletes the
+`docker compose down` stops the service and keeps the data. `docker compose down -v` also deletes the
 data, so the next start seeds again.
 
 ### If it does not start
@@ -75,6 +75,7 @@ data, so the next start seeds again.
 |---|---|
 | `failed to connect to the docker API` or `Cannot connect to the Docker daemon` | Docker is installed but not running. Open Docker Desktop, or run `colima start` if you use Colima on macOS. |
 | `port is already allocated` or `address already in use` | Another program uses port 8000 (API) or 15432 (test database). Stop it and try again. |
+| `libatomic.so.1: cannot open shared object file` (`make check` on a small Linux system) | Run `sudo apt install libatomic1`. |
 
 ## Test
 
@@ -90,8 +91,11 @@ make check
 - `make check` checks code style (ruff) and types (pyright, strict mode).
 
 The tests use a real PostgreSQL, not mocks. Some of them check what happens when many things run at
-once: for example, 20 planners approve the same proposal, or 10 workers send orders from the same queue. The tests do not
-change the data of the running service.
+once: for example, 20 planners approve the same proposal, or 10 workers send orders from the same
+queue. The tests do not change the data of the running service.
+
+The test database keeps running after the tests. To stop it, and the service if it is running, use
+`docker compose --profile test down`.
 
 ### Without Docker
 
