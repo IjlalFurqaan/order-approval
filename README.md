@@ -74,7 +74,7 @@ data, so the next start seeds again.
 | Message | Fix |
 |---|---|
 | `failed to connect to the docker API` or `Cannot connect to the Docker daemon` | Docker is installed but not running. Open Docker Desktop, or run `colima start` if you use Colima on macOS. |
-| `port is already allocated` or `address already in use` | Another program uses port 8000 (API) or 55432 (test database). Stop it and try again. |
+| `port is already allocated` or `address already in use` | Another program uses port 8000 (API) or 15432 (test database). Stop it and try again. |
 
 ## Test
 
@@ -86,7 +86,7 @@ make test
 make check
 ```
 
-- `make test` starts a temporary PostgreSQL on port 55432 and runs all tests.
+- `make test` starts a temporary PostgreSQL on port 15432 and runs all tests.
 - `make check` checks code style (ruff) and types (pyright, strict mode).
 
 The tests use a real PostgreSQL, not mocks. Some of them check what happens when many things run at

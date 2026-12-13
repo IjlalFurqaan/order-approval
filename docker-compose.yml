@@ -46,7 +46,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: orders_test
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:15432:5432" # a low port: the system gives higher ones to other programs
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck: *pg-health

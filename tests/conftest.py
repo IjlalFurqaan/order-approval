@@ -14,7 +14,7 @@ from app.main import app
 from app.models import Base, OrderProposal, Status, VendorCalendar
 
 TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+asyncpg://postgres:postgres@127.0.0.1:55432/orders_test"
+    "TEST_DATABASE_URL", "postgresql+asyncpg://postgres:postgres@127.0.0.1:15432/orders_test"
 )
 
 VENDOR = "V-1"
