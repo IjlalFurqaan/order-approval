@@ -5,9 +5,11 @@ the approved orders to the ERP.
 
 ## Run
 
-You only need Docker with Compose. Make sure Docker is running, then run this in the project folder:
+Make sure Docker is running, then:
 
 ```bash
+git clone https://github.com/IjlalFurqaan/order-approval.git
+cd order-approval
 docker compose up --build
 ```
 
@@ -25,7 +27,13 @@ unavailable or timeout), so you can see every status.
 
 ### Try it
 
-Open a second terminal (bash or zsh). These commands act as a planner called `anna`.
+There is no real login. Each request says who the user is in two headers. `anna` is just an example name,
+and `planner` is the role that is allowed to approve.
+
+**In the browser:** open <http://localhost:8000/docs>, choose an endpoint, click "Try it out", and enter
+`anna` and `planner` in the two header fields.
+
+**In the terminal:** open a second terminal (bash or zsh) and run the commands below.
 
 List the five largest pending orders of one vendor:
 
@@ -42,11 +50,14 @@ ID=$(curl "${H[@]}" "$API?status=pending&limit=1" | grep -o '"id":"[^"]*"' | cut
 curl "${H[@]}" -X POST "$API/$ID/approve"
 ```
 
-Wait a few seconds and look at it again. The worker has tried to send it:
+The status is now `approved`. Wait a few seconds and look at it again:
 
 ```bash
 curl "${H[@]}" "$API/$ID"
 ```
+
+It is usually `sent` now. It can also be `erp_rejected` or `delivery_unknown`, or still `approved` if the
+ERP was unavailable and the worker will try again.
 
 List the orders that a person must look at:
 
